@@ -1,4 +1,4 @@
-"""Turn a plan into the stored explanation behind GET /orders/{id}/allocation/explain."""
+"""Builds the explanation served by GET /orders/{id}/allocation/explain."""
 
 from omni_inventory.allocation.allocator import Plan, Problem, nearest_node_greedy
 
@@ -6,7 +6,7 @@ OBJECTIVE = "fewest shipments, then shortest total distance"
 
 
 def explain(problem: Problem, plan: Plan, held_back_by_safety: dict[str, dict[str, int]]) -> dict:
-    """Chosen shipments, the decision for every node holding free stock, and the greedy baseline."""
+    """Chosen shipments, why each node with free stock was used or skipped, and greedy's result."""
     baseline = nearest_node_greedy(problem)
     nodes = sorted(
         set(problem.sellable) | set(held_back_by_safety),
@@ -40,7 +40,7 @@ def explain(problem: Problem, plan: Plan, held_back_by_safety: dict[str, dict[st
 def _decision(
     node: str, problem: Problem, plan: Plan, held_back_by_safety: dict[str, dict[str, int]]
 ) -> dict:
-    """Why one node was used or passed over."""
+    """Why a single node was used or skipped."""
     entry = {
         "node_id": node,
         "distance_km": problem.distance_km[node],

@@ -1,8 +1,8 @@
-"""Reserve a cart: snapshot stock, plan the nodes, then hold exactly those units.
+"""Reserving a cart: read the stock, plan the nodes, then hold exactly those units.
 
-Planning happens outside any transaction; the holds are conditional, so if
-another cart took the stock in between, the transaction rolls back and the
-whole snapshot-plan-hold cycle runs again on fresh numbers.
+Planning happens outside any transaction. The holds are conditional, so if
+another cart grabbed the stock in the meantime, the transaction rolls back and
+we read, plan and try again with fresh numbers.
 """
 
 from collections import defaultdict
@@ -23,7 +23,7 @@ MAX_ATTEMPTS = 5
 
 
 class OutOfStock(Exception):
-    """Sellable stock across all nodes cannot cover the cart."""
+    """There isn't enough sellable stock across all nodes for this cart."""
 
 
 @dataclass(frozen=True)
@@ -41,7 +41,7 @@ async def reserve(
     ship_to: tuple[float, float],
     hold_seconds: int,
 ) -> Reservation:
-    """Hold the cart at the best nodes, retrying on a lost race, or raise OutOfStock."""
+    """Holds the cart at the best nodes, trying again if another cart got there first."""
     for _ in range(MAX_ATTEMPTS):
         async with transaction(pool) as conn:
             rows = await load_stock(conn, demand)
@@ -65,7 +65,7 @@ async def reserve(
 def build_problem(
     rows: list[dict], demand: dict[str, int], ship_to: tuple[float, float]
 ) -> tuple[Problem, dict[str, dict[str, int]]]:
-    """Allocation input from a stock snapshot, plus units held back only by safety stock."""
+    """Turns a stock snapshot into allocator input, noting units kept back as safety stock."""
     distance: dict[str, float] = {}
     sellable: dict[str, dict[str, int]] = defaultdict(dict)
     held_back: dict[str, dict[str, int]] = defaultdict(dict)

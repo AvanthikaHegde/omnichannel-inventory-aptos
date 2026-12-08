@@ -1,1 +1,1 @@
-"""Omnichannel inventory reservation, checkout and allocation engine."""
+"""Inventory engine that reserves stock, runs checkout and picks fulfilment nodes."""

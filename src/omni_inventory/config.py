@@ -1,4 +1,4 @@
-"""Runtime settings, read once from environment variables."""
+"""Settings for a replica, read once from environment variables."""
 
 import os
 from dataclasses import dataclass
@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Settings:
-    """Everything a replica needs to know about its environment and timings."""
+    """Everything a replica needs to know: where things live and how long to wait."""
 
     database_url: str
     payment_url: str
@@ -22,13 +22,13 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
-        """Build settings from the process environment, with local-development defaults."""
+        """Reads settings from the environment, falling back to local development defaults."""
         env = os.environ
         return cls(
             database_url=env.get(
-                "DATABASE_URL", "postgresql://inventory:inventory@localhost:5432/inventory"
+                "DATABASE_URL", "postgresql://inventory:inventory@127.0.0.1:5432/inventory"
             ),
-            payment_url=env.get("PAYMENT_URL", "http://localhost:9000"),
+            payment_url=env.get("PAYMENT_URL", "http://127.0.0.1:9000"),
             replica_id=env.get("REPLICA_ID", "local"),
             hold_seconds=int(env.get("HOLD_SECONDS", 300)),
             lease_seconds=int(env.get("LEASE_SECONDS", 10)),

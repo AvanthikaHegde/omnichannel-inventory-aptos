@@ -1,4 +1,4 @@
-"""Allocator correctness: the brief's examples, splitting, pruning soundness, and brute force."""
+"""Allocator tests: examples from the brief, line splitting, safe pruning, brute-force checks."""
 
 import random
 from itertools import combinations
@@ -10,7 +10,7 @@ from omni_inventory.inventory.reserve import build_problem
 
 
 def test_one_far_shipment_beats_two_near_ones():
-    """Brief example: W2 alone (40 km) wins over W1 + S7 (15 km, two shipments)."""
+    """From the brief: W2 alone at 40 km beats W1 + S7 at 15 km, since that's two shipments."""
     problem = Problem(
         demand={"A": 1, "B": 1, "C": 1},
         distance_km={"W1": 10, "S7": 5, "W2": 40},
@@ -45,7 +45,7 @@ def test_a_line_splits_when_no_node_has_the_full_quantity():
 
 
 def test_equal_partial_nodes_are_not_pruned_as_dominated():
-    """Two nodes with one unit each must both stay when the line needs two."""
+    """Two nodes with one unit each must both stay in play when the order needs two."""
     problem = Problem(
         demand={"A": 2},
         distance_km={"X": 1, "Y": 2},
@@ -84,7 +84,7 @@ def test_exhausted_budget_still_returns_a_valid_plan():
 
 
 def test_safety_stock_is_not_sellable_online():
-    """Brief example: S7 holds 3 of A with safety stock 2, so a request for 2 goes elsewhere."""
+    """From the brief: S7 holds 3 of A but keeps 2 back, so an order for 2 goes elsewhere."""
     rows = [
         {"node_id": "S7", "sku": "A", "lat": 0.0, "lon": 0.05, "free": 3, "sellable": 1},
         {"node_id": "W1", "sku": "A", "lat": 0.0, "lon": 0.3, "free": 10, "sellable": 10},

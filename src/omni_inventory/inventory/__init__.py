@@ -1,1 +1,1 @@
-"""Stock counters, holds and their release."""
+"""Stock levels, holds and releases."""

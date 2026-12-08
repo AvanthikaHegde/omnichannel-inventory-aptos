@@ -1,10 +1,10 @@
-"""Stock counters and reservations, changed only through conditional row updates.
+"""Stock levels and reservations, only ever changed through conditional row updates.
 
-Oversell is prevented per (node_id, sku) row, not by a table lock: a hold is
-UPDATE ... WHERE sellable >= qty, so two replicas racing for the last unit both
-queue on that one row lock and the second sees zero rows affected. Rows are
-always touched in (node_id, sku) order, so multi-line carts cannot deadlock.
-The stock_no_oversell CHECK constraint is the backstop if a bug slips through.
+Overselling is prevented per (node_id, sku) row rather than with a table lock.
+A hold is UPDATE ... WHERE sellable >= qty, so when two replicas race for the
+last unit they queue on that one row and the second one updates nothing. Rows
+are always touched in (node_id, sku) order, so two multi-line carts can't
+deadlock each other. The stock_no_oversell CHECK constraint is a final safety net.
 """
 
 from collections.abc import Iterable, Sequence
@@ -20,12 +20,12 @@ from omni_inventory.db import transaction
 
 
 class StockMoved(Exception):
-    """A conditional hold found less sellable stock than the snapshot promised."""
+    """The stock changed between reading it and trying to hold it."""
 
 
 @dataclass(frozen=True, order=True)
 class StockLine:
-    """Units of one SKU at one node."""
+    """Some units of one SKU at one node."""
 
     node_id: str
     sku: str
@@ -33,7 +33,7 @@ class StockLine:
 
 
 async def load_stock(conn: AsyncConnection, skus: Iterable[str]) -> list[dict]:
-    """Every node stocking any of the SKUs, with its location and free and sellable units."""
+    """Every node carrying any of these SKUs, with its location, free and sellable units."""
     cur = await conn.execute(
         """
         SELECT s.node_id, s.sku, n.lat, n.lon,
@@ -49,7 +49,7 @@ async def load_stock(conn: AsyncConnection, skus: Iterable[str]) -> list[dict]:
 
 
 async def hold(conn: AsyncConnection, lines: Sequence[StockLine]) -> None:
-    """Move units from sellable to reserved, or raise StockMoved and let the caller roll back."""
+    """Moves units from sellable to reserved, or raises StockMoved so the caller rolls back."""
     for line in sorted(lines):
         cur = await conn.execute(
             """
@@ -64,7 +64,7 @@ async def hold(conn: AsyncConnection, lines: Sequence[StockLine]) -> None:
 
 
 async def unhold(conn: AsyncConnection, lines: Sequence[StockLine]) -> None:
-    """Return reserved units to sellable."""
+    """Puts reserved units back on sale."""
     for line in sorted(lines):
         await conn.execute(
             "UPDATE stock SET reserved = reserved - %s WHERE node_id = %s AND sku = %s",
@@ -73,7 +73,7 @@ async def unhold(conn: AsyncConnection, lines: Sequence[StockLine]) -> None:
 
 
 async def sell(conn: AsyncConnection, lines: Sequence[StockLine]) -> None:
-    """Turn reserved units into sold units."""
+    """Turns reserved units into sold units."""
     for line in sorted(lines):
         await conn.execute(
             """
@@ -91,7 +91,7 @@ async def insert_reservation(
     plan: dict,
     hold_seconds: int,
 ) -> tuple[UUID, datetime]:
-    """Record a HELD reservation and place its holds, all in the caller's transaction."""
+    """Saves a HELD reservation and places its holds, inside the caller's transaction."""
     reservation_id = uuid4()
     cur = await conn.execute(
         """
@@ -117,7 +117,7 @@ async def insert_reservation(
 async def reservation_lines(
     conn: AsyncConnection, reservation_ids: Sequence[UUID]
 ) -> list[StockLine]:
-    """Held units per node and SKU across the given reservations, in lock order."""
+    """Total held units per node and SKU for these reservations, in lock order."""
     cur = await conn.execute(
         """
         SELECT node_id, sku, SUM(qty)::int AS qty
@@ -134,7 +134,7 @@ async def reservation_lines(
 async def release_reservation(
     conn: AsyncConnection, reservation_id: UUID, from_status: str
 ) -> bool:
-    """Release one reservation if it is still in from_status; False if someone else moved it."""
+    """Releases a reservation if it's still in from_status; False if it already moved on."""
     cur = await conn.execute(
         "UPDATE reservations SET status = 'RELEASED' WHERE id = %s AND status = %s RETURNING id",
         (reservation_id, from_status),
@@ -146,7 +146,7 @@ async def release_reservation(
 
 
 async def consume_reservation(conn: AsyncConnection, reservation_id: UUID) -> None:
-    """Mark a checking-out reservation consumed and its held units sold."""
+    """Marks a reservation as used up and its held units as sold."""
     cur = await conn.execute(
         """
         UPDATE reservations SET status = 'CONSUMED'
@@ -161,7 +161,7 @@ async def consume_reservation(conn: AsyncConnection, reservation_id: UUID) -> No
 
 
 async def release_expired(pool: AsyncConnectionPool, batch_size: int = 200) -> int:
-    """Release a batch of expired HELD reservations; replicas skip each other's locked rows."""
+    """Releases a batch of expired holds; each replica skips rows the other has locked."""
     async with transaction(pool) as conn:
         cur = await conn.execute(
             """

@@ -1,4 +1,4 @@
-"""PostgreSQL connection pool and the single transaction helper every write goes through."""
+"""Postgres connection pool, plus the transaction helper every query goes through."""
 
 import json
 from collections.abc import AsyncIterator
@@ -11,7 +11,7 @@ from psycopg_pool import AsyncConnectionPool
 
 
 async def open_pool(database_url: str, max_size: int = 20) -> AsyncConnectionPool:
-    """Open a pool whose connections return rows as dicts."""
+    """Opens a connection pool that returns rows as dicts."""
     pool = AsyncConnectionPool(
         database_url,
         min_size=2,
@@ -25,11 +25,11 @@ async def open_pool(database_url: str, max_size: int = 20) -> AsyncConnectionPoo
 
 @asynccontextmanager
 async def transaction(pool: AsyncConnectionPool) -> AsyncIterator[AsyncConnection]:
-    """Run the block in one transaction on a pooled connection; roll back on any exception."""
+    """Runs the block in one transaction; anything that raises rolls the whole thing back."""
     async with pool.connection() as conn, conn.transaction():
         yield conn
 
 
 def canonical_json(value: Any) -> str:
-    """Serialise with sorted keys and no whitespace, so equal values give identical bytes."""
+    """JSON with sorted keys and no spaces, so the same data always gives the same bytes."""
     return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)

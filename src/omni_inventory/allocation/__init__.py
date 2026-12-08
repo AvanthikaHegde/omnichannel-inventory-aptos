@@ -1,4 +1,4 @@
-"""Fulfilment node selection."""
+"""Picking which warehouses and stores ship an order."""
 
 from omni_inventory.allocation.allocator import (
     Plan,

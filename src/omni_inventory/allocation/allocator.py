@@ -1,19 +1,18 @@
-"""Choose fulfilment nodes: fewest shipments first, then shortest total distance.
+"""Picks fulfilment nodes for an order: fewest shipments first, then shortest distance.
 
-The objective depends only on which nodes ship, so the search is over node
-sets. Iterative deepening on the set size k finds the fewest shipments; within
-that k a depth-first search over nodes sorted by distance keeps the cheapest
-set, pruning any branch whose distance lower bound is already worse or whose
-remaining nodes cannot cover the demand.
+Only the set of nodes affects the cost, so the search works over node sets. It
+tries every set of size 1, then size 2, and so on; the first size that covers
+the order is the fewest shipments possible. Within that size, nodes are tried
+nearest first, and a branch is dropped as soon as it can no longer beat the
+best distance so far or can no longer cover the order.
 
-Before searching, a node is dropped when a node at most as far away can ship
-the full quantity of every line the first node could help with. Swapping the
-dropped node for its dominator never adds a shipment or distance, so an
-optimal plan without it always exists.
+Before searching, a node is skipped when a node no farther away can ship, in
+full, every line it could help with. Swapping one for the other never costs an
+extra shipment or extra distance, so skipping it is safe.
 
-Cost: at worst C(n, k) sets. Each call stops after max_expansions search nodes
-or time_limit_ms, returning the best plan found for the current k (exact=False)
-or, if none yet, the coverage-greedy plan.
+The worst case is C(n, k) sets, so each call is capped at max_expansions steps
+or time_limit_ms. If the cap is hit, the best plan found so far comes back
+with exact=False, or the coverage-greedy plan if nothing was found yet.
 """
 
 from __future__ import annotations
@@ -27,7 +26,7 @@ Supply = dict[str, int]
 
 @dataclass(frozen=True)
 class Problem:
-    """Demand per SKU, distance per candidate node, and units each node may sell online."""
+    """What to ship, how far away each node is, and what each node can sell online."""
 
     demand: dict[str, int]
     distance_km: dict[str, float]
@@ -36,7 +35,7 @@ class Problem:
 
 @dataclass(frozen=True)
 class Plan:
-    """Units to ship from each node, and how the plan was found."""
+    """How many units each node ships, plus a few notes on how the plan was found."""
 
     shipments: dict[str, Supply]
     total_distance_km: float
@@ -50,13 +49,13 @@ class Plan:
 
 
 class _BudgetSpent(Exception):
-    """Raised inside the search when the expansion or time budget is used up."""
+    """Stops the search once it runs out of steps or time."""
 
 
 def allocate(
     problem: Problem, max_expansions: int = 50_000, time_limit_ms: float = 20.0
 ) -> Plan | None:
-    """Optimal plan within the budget, or None when the nodes cannot cover the demand."""
+    """Best plan within the budget, or None if all nodes together can't cover the order."""
     capped = _cap_to_demand(problem)
     if not _covers(_sum_supplies(capped.values()), problem.demand):
         return None
@@ -74,7 +73,7 @@ def allocate(
 
 
 def coverage_greedy(problem: Problem) -> Plan | None:
-    """Repeatedly take the node covering the most remaining units, nearer first on ties."""
+    """Keeps picking the node that covers the most of what's left, nearest first on ties."""
     remaining = dict(problem.demand)
     chosen: list[str] = []
     nodes = sorted(problem.sellable, key=lambda node: (problem.distance_km[node], node))
@@ -97,7 +96,7 @@ def coverage_greedy(problem: Problem) -> Plan | None:
 
 
 def nearest_node_greedy(problem: Problem) -> Plan | None:
-    """Baseline: fill each line from its nearest nodes, ignoring the other lines."""
+    """The naive baseline: fill each line from its closest nodes, one line at a time."""
     shipments: dict[str, Supply] = {}
     for sku in sorted(problem.demand):
         needed = problem.demand[sku]
@@ -118,7 +117,7 @@ def nearest_node_greedy(problem: Problem) -> Plan | None:
 
 
 class _SetSearch:
-    """Iterative deepening over node-set size with branch-and-bound on distance."""
+    """Tries node sets of growing size, cutting branches that can't win on distance."""
 
     def __init__(
         self,
@@ -141,7 +140,7 @@ class _SetSearch:
         self.best_distance = float("inf")
 
     def run(self) -> tuple[list[str] | None, bool]:
-        """Return the chosen node ids and whether the search finished inside its budget."""
+        """Returns the chosen nodes and whether the search finished within its budget."""
         try:
             for size in range(1, len(self.nodes) + 1):
                 self._extend(size, 0, [], {}, 0.0)
@@ -154,7 +153,7 @@ class _SetSearch:
     def _extend(
         self, size: int, start: int, picked: list[int], covered: Supply, distance: float
     ) -> None:
-        """Add nodes from position start onward until the set has size nodes."""
+        """Adds nodes from position start onwards until the set reaches the target size."""
         self._tick()
         missing = size - len(picked)
         if missing == 0:
@@ -189,7 +188,7 @@ class _SetSearch:
 
 
 def _cap_to_demand(problem: Problem) -> dict[str, Supply]:
-    """Keep only ordered SKUs with stock, capped at the ordered quantity."""
+    """Drops SKUs that aren't in the order and caps each node at the quantity ordered."""
     capped: dict[str, Supply] = {}
     for node, supply in problem.sellable.items():
         useful = {
@@ -205,7 +204,7 @@ def _cap_to_demand(problem: Problem) -> dict[str, Supply]:
 def _dominated_nodes(
     by_distance: list[str], capped: dict[str, Supply], demand: dict[str, int]
 ) -> dict[str, str]:
-    """Map each removable node to a nearer node that ships every one of its lines in full."""
+    """Finds nodes a nearer node can fully replace, and notes which node replaces them."""
     dominated: dict[str, str] = {}
     for position, node in enumerate(by_distance):
         for other in by_distance[:position]:
@@ -224,7 +223,7 @@ def _fill(
     expansions: int = 0,
     dominated_by: dict[str, str] | None = None,
 ) -> Plan:
-    """Assign units to the chosen nodes, nearest first, and drop any node left unused."""
+    """Splits the order across the chosen nodes, nearest first, dropping any left unused."""
     remaining = dict(problem.demand)
     shipments: dict[str, Supply] = {}
     for node in sorted(chosen, key=lambda n: (problem.distance_km[n], n)):
