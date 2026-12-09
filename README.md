@@ -179,12 +179,22 @@ pytest tests -q
 ## Project structure
 
 ```
-src/omni_inventory/   application: API, stock, checkout saga, idempotency, allocation
-db/migrations/        PostgreSQL schema
-deployment/           nginx configuration
-harness/              sample data, mock payment provider, load and check scripts
-tests/                unit tests and integration tests against PostgreSQL
-docs/                 implementation details
+omnichannel-inventory-aptos/
+├── src/omni_inventory/       application code
+│   ├── allocation/           node selection and its explanation
+│   ├── inventory/            stock holds, releases and the reserve flow
+│   ├── api.py                HTTP endpoints
+│   ├── checkout.py           checkout saga and crash recovery
+│   └── idempotency.py        Idempotency-Key handling
+├── db/migrations/            PostgreSQL schema
+├── deployment/               nginx configuration
+├── harness/                  sample data, mock payment provider, load and check scripts
+├── tests/
+│   ├── unit/                 tests that need no database
+│   └── integration/          tests against PostgreSQL with two replicas
+├── docs/                     implementation details
+├── Dockerfile
+└── docker-compose.yml
 ```
 
 ## Implementation details

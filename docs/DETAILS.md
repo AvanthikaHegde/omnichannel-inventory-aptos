@@ -916,27 +916,51 @@ curl -X POST localhost:9000/control -H "Content-Type: application/json" -d '{"fo
 ## 16. Project layout
 
 ```
-src/omni_inventory/          the engine
-  api.py                     HTTP endpoints and request validation
-  checkout.py                checkout saga, crash recovery, payment reconciliation
-  idempotency.py             Idempotency-Key handling
-  inventory/stock.py         conditional holds, release, sell, expiry sweep
-  inventory/reserve.py       read stock → plan nodes → hold them, with retry
-  allocation/allocator.py    exact bounded search, plus the greedy baseline
-  allocation/explain.py      the "why this node" explanation
-  allocation/geo.py          distance between two points
-  payment.py                 payment provider client (timeouts become UNKNOWN)
-  workers.py                 sweeper, recovery and reconciler loops
-  services.py, main.py       wiring and app start-up
-  config.py, db.py           settings and database helpers
-db/migrations/               PostgreSQL schema, constraints and indexes
-deployment/nginx.conf        load balancer for the two replicas
-harness/                     data generator, mock payment, load, checks, chaos, benchmark
-tests/unit/                  tests that need no database
-tests/integration/           tests against real PostgreSQL with two replicas
-.github/workflows/ci.yml     lint, tests and full-stack check on every push
-Dockerfile                   app image (runs as a non-root user)
-docker-compose.yml           the whole system
+omnichannel-inventory-aptos/
+├── src/
+│   └── omni_inventory/                the engine
+│       ├── allocation/
+│       │   ├── allocator.py           exact bounded search, plus the greedy baseline
+│       │   ├── explain.py             the "why this node" explanation
+│       │   └── geo.py                 distance between two points
+│       ├── inventory/
+│       │   ├── reserve.py             read stock, plan nodes, hold them, with retry
+│       │   └── stock.py               conditional holds, release, sell, expiry sweep
+│       ├── api.py                     HTTP endpoints and request validation
+│       ├── checkout.py                checkout saga, crash recovery, payment reconciliation
+│       ├── config.py                  settings from environment variables
+│       ├── db.py                      database pool and transaction helpers
+│       ├── idempotency.py             Idempotency-Key handling
+│       ├── main.py                    app start-up
+│       ├── payment.py                 payment provider client (timeouts become UNKNOWN)
+│       ├── services.py                wiring of the components
+│       └── workers.py                 sweeper, recovery and reconciler loops
+├── db/
+│   └── migrations/
+│       └── 001_schema.sql             tables, constraints and indexes
+├── deployment/
+│   └── nginx.conf                     load balancer for the two replicas
+├── harness/
+│   ├── mock_payment/                  mock payment provider (its own container)
+│   ├── seed.py                        sample data generator
+│   ├── load.py                        concurrent checkout load
+│   ├── check_invariants.py            stock and order consistency checks
+│   ├── replay.py                      idempotent replay check
+│   ├── chaos.py                       kill -9 a replica mid-run
+│   └── alloc_benchmark.py             allocation against the greedy baseline
+├── tests/
+│   ├── unit/                          tests that need no database
+│   └── integration/                   tests against PostgreSQL with two replicas
+├── docs/
+│   └── DETAILS.md                     this document
+├── .github/
+│   └── workflows/
+│       └── ci.yml                     lint, tests and full-stack check on every push
+├── Dockerfile                         app image (runs as a non-root user)
+├── docker-compose.yml                 the whole system
+├── pyproject.toml                     package and tool settings
+├── requirements.txt                   runtime dependencies
+└── requirements-dev.txt               test and lint dependencies
 ```
 
 ---
