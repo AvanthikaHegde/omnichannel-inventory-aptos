@@ -447,7 +447,7 @@ You can also skip the reservation step and send `lines` + `ship_to` straight to 
 | Payment "unknown" handling | **Authentication and rate limiting** | Not part of the brief; would sit in front of the API |
 | Idempotency on every write | **A real payment provider** | The brief asks for a mock with set failure rates |
 | Allocation that beats greedy, with explanations | **A user interface** | The brief is an API and its evaluation |
-| Harness: data, load, checks, replay, chaos, benchmark | **Cloud deployment** | Runs locally with one command; deployment is a separate step |
+| Harness: data, load, checks, replay, chaos, benchmark | **Automated cloud deployment** | Runs with one command locally or on a cloud server (manual EC2 steps are in the README); a CI-driven deploy is future work |
 
 ### 7.4 Known limits
 

@@ -104,6 +104,43 @@ on purpose, so a `402` or `202` answer is expected from time to time.
 docker compose down        # add -v to also delete the database
 ```
 
+## Deploying to a cloud server (AWS EC2)
+
+The same Docker Compose setup runs unchanged on any Linux server with Docker.
+These steps use AWS EC2.
+
+1. **Launch an instance.** Ubuntu 24.04, at least 2 vCPUs and 4 GB of memory
+   (for example `t3.medium`). In its security group, allow inbound SSH (22)
+   and HTTP on port 8080, ideally from your own IP address only.
+2. **Install Docker, then start the application:**
+   ```bash
+   ssh ubuntu@<ec2-public-ip>
+   curl -fsSL https://get.docker.com | sudo sh
+   sudo usermod -aG docker $USER && newgrp docker
+   git clone https://github.com/AvanthikaHegde/omnichannel-inventory-aptos.git
+   cd omnichannel-inventory-aptos
+   docker compose up -d --build --wait
+   ```
+3. **Check it from your machine:**
+   ```bash
+   curl http://<ec2-public-ip>:8080/healthz
+   ```
+   To serve on port 80 instead, start it with `HTTP_PORT=80 docker compose up -d`
+   and open port 80 in the security group.
+
+Only nginx is reachable from outside. PostgreSQL (5432) and the mock payment
+provider (9000) listen on the server itself only.
+
+To run the evaluation scripts from your own machine against the server, forward
+both ports over SSH. Stop any local copy of the stack first, so the ports are free:
+
+```bash
+ssh -N -L 8080:localhost:8080 -L 5432:localhost:5432 ubuntu@<ec2-public-ip>
+```
+
+All scripts then work unchanged in a second terminal, except `harness.chaos`.
+It controls the containers itself, so run it on the server.
+
 ## Usage
 
 | Endpoint | Purpose |
