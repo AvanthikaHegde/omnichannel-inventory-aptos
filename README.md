@@ -176,6 +176,24 @@ use its database):
 pytest tests -q
 ```
 
+## Known limits
+
+- **One PostgreSQL instance.** It is the single source of truth and a single
+  point of failure; there is no standby or automatic failover.
+- **Very popular items queue on a single row.** Every reservation of one item at
+  one node waits on the same row lock. It stays correct, but caps throughput for
+  extremely hot SKUs. Hot-SKU sharding (Level 3) was left out on purpose.
+- **Unresolved payments need manual follow-up.** If a payment can't be confirmed
+  or voided within 90 s, stock is released and the order is flagged
+  `payment_unresolved_refund_required`; nothing issues the refund automatically.
+- **Holds orphaned by a crash take up to 5 minutes to return**, because there is
+  no order yet to recover, only the hold.
+- **Allocation is planned per order, at reservation time,** using straight-line
+  distance. Orders are not re-planned at checkout or planned together.
+- **Not production-hardened:** no authentication or rate limiting, a mock payment
+  provider that keeps its state in memory, and idempotency records that are never
+  cleaned up.
+
 ## Project structure
 
 ```
@@ -192,12 +210,16 @@ omnichannel-inventory-aptos/
 ├── tests/
 │   ├── unit/                 tests that need no database
 │   └── integration/          tests against PostgreSQL with two replicas
-├── docs/                     implementation details
+├── docs/                     design document and implementation details
 ├── Dockerfile
 └── docker-compose.yml
 ```
 
 ## Implementation details
+
+The [design document](docs/design.pdf) gives the assumptions, component
+diagram, data model, consistency model, failure handling and what was left out,
+in three pages.
 
 The [implementation details](docs/DETAILS.md) cover:
 
